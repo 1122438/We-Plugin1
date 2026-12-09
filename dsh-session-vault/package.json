@@ -59,11 +59,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/1122438/We-Plugin.git"
+    "url": "git+https://github.com/1122438/We-Plugin1.git"
   },
-  "homepage": "https://github.com/1122438/We-Plugin#readme",
+  "homepage": "https://github.com/1122438/We-Plugin1#readme",
   "bugs": {
-    "url": "https://github.com/1122438/We-Plugin/issues"
+    "url": "https://github.com/1122438/We-Plugin1/issues"
   },
   "publishConfig": {
     "access": "public",
