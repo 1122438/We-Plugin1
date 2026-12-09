@@ -71,11 +71,62 @@
 | 竞品先发 | locked-chats 已有用户 | 主打"结构性不可漏"和"会话粒度"，别拼功能数量 |
 | 名字 | npm 原名被占 | 已改 `dsh-session-hide` |
 
-## 6. 上架前 checklist
+## 6. 上架：一条 PR，不需要 npm 账号
 
-- [ ] 三张截图：设置页（粒度 + 工作文件夹）、PIN 浮层、锁前/锁后侧栏对比
-- [ ] 英文 README（`README.md` 目前是中文，可用 `README.en.md` 并列）
-- [ ] `npm run verify` 通过 → `npm pack` 出 tgz → 挂 GitHub Release
-- [ ] 市场提交（dshfind / dshplugin.online / dsh.so 三处都在收录插件）
-- [ ] GitHub topics：`dsh-plugin`、`deepseek-harness`、`privacy`
+这条是实测结论（`We-Plugin0` 就是这么上去的）：**市场目录收的是 GitHub 仓库/子目录，不是 npm 包。**
+
+- 目录数据在 `awesome-dsh-plugin/awesome-dsh-plugin` 的 `data/plugins/`，一个插件一个 YAML；
+- `dshmarket`（应用内那个市场）和 `awesome-dsh-plugin.com` 都从这份数据自动收录，合并后通常一天内生效；
+- `We-Plugin0` 的条目：`data/plugins/1122438__We-Plugin--dsh-cosplay-script.yml`，PR #12717，`url:` 指向
+  `https://github.com/1122438/We-Plugin/tree/main/dsh-cosplay-script`；
+- 索引里那些 `source: { type: npm }` 是**已发 npm 的条目**的形态，不是准入门槛。
+
+### 本插件要提交的条目
+
+文件名：`data/plugins/1122438__We-Plugin1--dsh-session-vault.yml`
+
+```yaml
+url: https://github.com/1122438/We-Plugin1/tree/main/dsh-session-vault
+name: 1122438/We-Plugin1#dsh-session-vault
+category: security
+description:
+  en: "Hides a workspace folder or selected conversations from the DSH sidebar, search and counters by moving their session directories out of the sessions tree, then restores them on unlock."
+  zh: "把工作文件夹或选中的对话从 DSH 侧栏、搜索和计数里藏起来：上锁时把会话目录搬出 sessions 树，解锁原样搬回。"
+```
+
+`category` 可选值里 `security` 与 `session` 都沾边；选 `security`（隐私向），维护者觉得不准会自己改，不会打回。
+
+### 硬性门槛（CI 自动查）
+
+| 门槛 | 本仓库 |
+| --- | --- |
+| `package.json` 声明 `dsh.bundle` | ✅ 子包已声明 |
+| 仓库里有真实可用的代码 | ✅ |
+| 仓库带 `dsh-plugin` topic | ✅ 已加 |
+| **仓库创建满 1 天** | ❌ **今天刚建，要等到明天** |
+| 文件名与 `url` 推出的 slug 一致 | ✅ `1122438__We-Plugin1--dsh-session-vault.yml` |
+| 描述只有一行、不以营销词堆砌、属实 | ✅ |
+
+### 步骤
+
+```bash
+gh repo fork awesome-dsh-plugin/awesome-dsh-plugin --clone
+cd awesome-dsh-plugin
+# 新建 data/plugins/1122438__We-Plugin1--dsh-session-vault.yml，粘上面那段
+npm ci && node scripts/generate-readme.mjs   # 本地自查（跑的是 CI 同一套校验）
+gh pr create --title "Add 1122438/We-Plugin1#dsh-session-vault" --body "..."
+```
+
+### npm 还要不要发
+
+可选。GitHub 来源已经能被 `dsh plugin add` 安装，npm 只带来两件事：更快的安装、可版本化更新。
+Registry 429 解决了再发也不迟，条目不用改。
+
+## 7. 上架前 checklist
+
+- [x] 截图（`assets/settings.png`，设置页）
+- [ ] 英文 README（现在正文是中文；目录只要求 `description.en`，README 可以先这样）
+- [x] `npm run verify` 通过、`npm pack` 出 tgz、挂 GitHub Release
+- [ ] 等仓库满 1 天 → 提 PR（见上）
+- [x] GitHub topic `dsh-plugin`
 - [ ] 在竞品仓库 Issues 里看用户抱怨了什么（最有价值的需求来源）
