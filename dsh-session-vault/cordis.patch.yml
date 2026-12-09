@@ -1,0 +1,4 @@
+# dsh bundle patch: 把「会话保险箱」插进 profile 的层级栈。
+- insert:
+    - id: session-vault
+      name: 'dsh-session-hide'

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Session Vault",
+    "description": "Give a folder a 4-digit PIN: while locked, it and its conversations leave the sidebar until the PIN brings them back.",
+    "detail": "docs/DETAIL.md"
+  }
+}

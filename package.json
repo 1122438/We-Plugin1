@@ -1,0 +1,28 @@
+{
+  "name": "we-plugin1",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DeepSeek Harness 插件：dsh-session-vault（会话保险箱）。把工作文件夹或选中的对话藏起来。",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/1122438/We-Plugin1.git"
+  },
+  "homepage": "https://github.com/1122438/We-Plugin1#readme",
+  "bugs": {
+    "url": "https://github.com/1122438/We-Plugin1/issues"
+  },
+  "license": "MIT",
+  "author": "1122438",
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "privacy",
+    "session-vault"
+  ],
+  "scripts": {
+    "test": "npm --prefix dsh-session-vault test",
+    "check": "npm --prefix dsh-session-vault run check",
+    "verify": "npm --prefix dsh-session-vault run verify",
+    "pack:check": "npm --prefix dsh-session-vault run pack:check"
+  }
+}

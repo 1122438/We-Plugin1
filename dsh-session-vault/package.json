@@ -1,0 +1,81 @@
+{
+  "name": "dsh-session-hide",
+  "version": "1.0.0",
+  "description": "给一个工作文件夹或几条对话设一道隐身：上锁后它们从侧栏、搜索、计数里彻底消失，解锁后原样回来。A password-optional vault for DeepSeek Harness sessions.",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "session",
+    "privacy",
+    "vault",
+    "hide",
+    "workspace"
+  ],
+  "license": "MIT",
+  "author": "1122438",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs/*.md",
+    "docs/preview.png",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0"
+  },
+  "scripts": {
+    "test": "node test/engine.test.mjs",
+    "check": "node --check index.js && node --check client.js",
+    "verify": "npm run check && npm test",
+    "pack:check": "npm pack --dry-run"
+  },
+  "dsh": {
+    "id": "session-vault",
+    "displayName": "会话保险箱",
+    "description": "把工作文件夹或选中的对话藏起来：上锁后从侧栏、搜索、计数里彻底消失，解锁原样回来。密码可选。",
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/1122438/We-Plugin.git"
+  },
+  "homepage": "https://github.com/1122438/We-Plugin#readme",
+  "bugs": {
+    "url": "https://github.com/1122438/We-Plugin/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
+  }
+}

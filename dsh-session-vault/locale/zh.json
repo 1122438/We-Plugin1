@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "会话保险箱",
+    "description": "给一个文件夹设 4 位密码：上锁后它和里面的对话从侧栏消失，输密码才回来。",
+    "detail": "docs/DETAIL.md"
+  }
+}
