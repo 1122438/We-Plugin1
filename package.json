@@ -1,6 +1,6 @@
 {
   "name": "we-plugin1",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "DeepSeek Harness 插件：dsh-session-vault（会话保险箱）。把工作文件夹或选中的对话藏起来。",
   "repository": {

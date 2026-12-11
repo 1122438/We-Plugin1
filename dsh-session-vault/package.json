@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-hide",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "给一个工作文件夹或几条对话设一道隐身：上锁后它们从侧栏、搜索、计数里彻底消失，解锁后原样回来。A password-optional vault for DeepSeek Harness sessions.",
   "keywords": [
     "dsh",

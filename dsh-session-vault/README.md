@@ -50,13 +50,15 @@
 
 ## 安装
 
-```bash
-dsh plugin --profile <你的 profile> add dsh-session-hide
-```
+**本地目录 / 压缩包**：克隆仓库或下载 Release 里的 `.tgz`，然后
+**设置 → 插件 → 添加插件 → 选本包目录（或那个 tgz）**。
 
-或本地目录：**设置 → 插件 → 添加插件 → 选本包目录**。装完刷新页面，侧栏底部、设置按钮左边会多一把锁。
+**插件市场**：目录条目合并后，设置 → 插件 → 发现 → 搜「会话保险箱」。
 
-> npm 上 `dsh-session-vault` 这个名字已被另一个功能不同的插件占用，所以包名是 `dsh-session-hide`；显示名仍是「会话保险箱」。
+装完刷新页面，侧栏底部、设置按钮左边会多一把锁。
+
+> npm 上 `dsh-session-vault` 这个名字已被另一个功能不同的插件占用，所以包名是 `dsh-session-hide`；
+> 显示名仍是「会话保险箱」。npm 包已就绪但尚未发布（Registry 限流），发布后 `dsh plugin add dsh-session-hide` 也能用。
 
 ## 兼容性
 

@@ -103,18 +103,18 @@ description:
 | `package.json` 声明 `dsh.bundle` | ✅ 子包已声明 |
 | 仓库里有真实可用的代码 | ✅ |
 | 仓库带 `dsh-plugin` topic | ✅ 已加 |
-| **仓库创建满 1 天** | ❌ **今天刚建，要等到明天** |
+| **仓库创建满 1 天** | ✅ 2026-12-09 建，已满 |
 | 文件名与 `url` 推出的 slug 一致 | ✅ `1122438__We-Plugin1--dsh-session-vault.yml` |
 | 描述只有一行、不以营销词堆砌、属实 | ✅ |
 
-### 步骤
+### 步骤（已执行）
 
 ```bash
 gh repo fork awesome-dsh-plugin/awesome-dsh-plugin --clone
 cd awesome-dsh-plugin
-# 新建 data/plugins/1122438__We-Plugin1--dsh-session-vault.yml，粘上面那段
+# 新建 data/plugins/1122438__We-Plugin1--dsh-session-vault.yml
 npm ci && node scripts/generate-readme.mjs   # 本地自查（跑的是 CI 同一套校验）
-gh pr create --title "Add 1122438/We-Plugin1#dsh-session-vault" --body "..."
+gh pr create --title "Add 1122438/We-Plugin1#dsh-session-vault"
 ```
 
 ### npm 还要不要发
@@ -127,6 +127,6 @@ Registry 429 解决了再发也不迟，条目不用改。
 - [x] 截图（`assets/settings.png`，设置页）
 - [ ] 英文 README（现在正文是中文；目录只要求 `description.en`，README 可以先这样）
 - [x] `npm run verify` 通过、`npm pack` 出 tgz、挂 GitHub Release
-- [ ] 等仓库满 1 天 → 提 PR（见上）
+- [x] 提 PR（2026-12-11，`Add 1122438/We-Plugin1#dsh-session-vault`）
 - [x] GitHub topic `dsh-plugin`
 - [ ] 在竞品仓库 Issues 里看用户抱怨了什么（最有价值的需求来源）

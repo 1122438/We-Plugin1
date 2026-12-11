@@ -50,14 +50,28 @@
 
 ## 安装
 
-npm 发布暂缓（Registry 429），现在两条路都能装：
+三条路，任选一条：
 
-1. 下载 [Release 里的 `dsh-session-hide-1.0.0.tgz`](https://github.com/1122438/We-Plugin1/releases/latest) 解压，或直接克隆本仓库
-2. **设置 → 插件 → 添加插件 → 选 `dsh-session-vault/` 目录**
+**① 本地目录**（现在就可用）
+
+```bash
+git clone https://github.com/1122438/We-Plugin1
+```
+
+**设置 → 插件 → 添加插件 → 选 `We-Plugin1/dsh-session-vault/` 目录**。
+
+**② 压缩包**
+
+下载 [Release 里的 `dsh-session-hide-1.0.1.tgz`](https://github.com/1122438/We-Plugin1/releases/latest)，本地目录方式选这个 `.tgz`。
+
+**③ 插件市场**（[目录条目](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)合并后）
+
+设置 → 插件 → 发现 → 搜「会话保险箱」→ 安装。
 
 装完刷新页面，侧栏底部、设置按钮左边会多一把锁。
 
 > 包名是 `dsh-session-hide`：npm 上 `dsh-session-vault` 已被另一个功能不同的插件占用。显示名仍是「会话保险箱」。
+> npm 包已就绪但尚未发布（Registry 限流），发布后 `dsh plugin add dsh-session-hide` 会变成第四条路。
 
 ## 用起来
 
