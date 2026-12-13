@@ -97,6 +97,9 @@ git clone https://github.com/1122438/We-Plugin1
 
 忘密码不等于丢数据：数据目录里有 `RESCUE.md`，一条 PowerShell 复原；上一版配置一直在 `config.json.bak`；配置整个丢了，插件会自己从 store 推回来。
 
+插件自己的 HTTP 路由只接受**同源 + `application/json`**：浏览器对 JSON 的跨站请求会先发 preflight，
+我们从不答应，所以网页调不动它；本机进程仍可调用——和「本机进程能读你的磁盘」是同一条边界。
+
 ## 开发
 
 ```bash

@@ -204,7 +204,7 @@ function makeHost({ home, sessionsRoot, sessions, workspaces }) {
   return { routes, calls, state }
 }
 
-function call(routes, handle, body) {
+function call(routes, handle, body, headers) {
   const handler = routes.get(`/session-vault/${handle}`)
   if (handler === undefined) throw new Error(`route missing: ${handle}`)
   return new Promise((resolveCall, rejectCall) => {
@@ -212,16 +212,24 @@ function call(routes, handle, body) {
     const listeners = new Map()
     const request = {
       method: 'POST',
-      headers: { host: '127.0.0.1:1' },
+      headers: {
+        host: '127.0.0.1:1',
+        'content-type': 'application/json',
+        'x-session-vault': '1',
+        ...(headers ?? {}),
+      },
       on(event, callback) {
         listeners.set(event, callback)
       },
     }
+    let status = 0
     const response = {
-      writeHead() {},
+      writeHead(code) {
+        status = code
+      },
       end(chunk) {
         try {
-          resolveCall(JSON.parse(chunk ?? '{}'))
+          resolveCall({ ...JSON.parse(chunk ?? '{}'), status })
         } catch (error) {
           rejectCall(new Error(`bad json: ${chunk}`))
         }
@@ -533,6 +541,20 @@ async function main() {
   check('目录推对了', healed.path === box3.project, String(healed.path))
   check('仍然认为已锁定', healed.locked === true)
   await rm(box3.root, { recursive: true, force: true })
+
+  console.log('\n[23c] 路由入口校验：跨站与非 JSON 一律 403')
+  const formType = await call(routes, 'state', {}, { 'content-type': 'text/plain;charset=UTF-8' })
+  check('text/plain 被拒（sendBeacon 那条路）', formType.status === 403 && formType.code === 'content-type', JSON.stringify({ status: formType.status, code: formType.code }))
+  const crossSite = await call(routes, 'state', {}, { origin: 'https://evil.example' })
+  check('跨站 Origin 被拒', crossSite.status === 403 && crossSite.code === 'origin', JSON.stringify({ status: crossSite.status, code: crossSite.code }))
+  const wrongMarker = await call(routes, 'state', {}, { 'x-session-vault': 'forged' })
+  check('伪标记被拒', wrongMarker.status === 403 && wrongMarker.code === 'marker', JSON.stringify({ status: wrongMarker.status, code: wrongMarker.code }))
+  const noMarker = await call(routes, 'state', {}, { 'x-session-vault': undefined })
+  check('旧页面不带标记仍放行（过渡兼容）', noMarker.status === 200 && noMarker.ok === true, String(noMarker.status))
+  const plainCurl = await call(routes, 'state', {}, { 'content-type': 'application/x-www-form-urlencoded' })
+  check('表单类型被拒', plainCurl.status === 403 && plainCurl.code === 'content-type', String(plainCurl.status))
+  const normal = await call(routes, 'state')
+  check('正常请求放行', normal.status === 200 && normal.ok === true, String(normal.status))
 
   console.log('\n[24] 启动自检：会话粒度的锁定不删文件夹行')
   const box2 = await sandbox()

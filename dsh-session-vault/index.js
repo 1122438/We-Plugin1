@@ -29,6 +29,8 @@ const SCHEMA = 1
 const ROUTE = '/session-vault'
 /** 请求体上限（配置提交只有几百字节）。 */
 const MAX_BODY_BYTES = 256 * 1024
+/** 路由必须带的同源标记：自定义头会逼浏览器先发 preflight，跨站页面因此无法直接调用。 */
+const CLIENT_HEADER = 'x-session-vault'
 /** 连续失败后开始惩罚的阈值。 */
 const FAIL_THRESHOLD = 5
 /** 惩罚上限。 */
@@ -1216,6 +1218,30 @@ function sameOrigin(request) {
   }
 }
 
+/**
+ * 同源 + JSON 的入口校验。
+ *
+ * 这些路由挂在 `webServer` 上、不经过 Connection 的准入层，所以入口要自己守：
+ *  1. `Origin` 必须等于 `Host`——跨站请求一律拒；
+ *  2. `content-type` 必须是 `application/json`。这一条是关键：浏览器对 `application/json`
+ *     的跨站请求会**先发 CORS preflight**，而本服务从不答应 preflight，所以任何网页都
+ *     发起不了真正的调用；`sendBeacon`、表单这类「简单请求」也因为类型不对被挡在门外。
+ *  3. `x-session-vault` 头是可选断言：带了就必须是 `1`（给未来收紧留出接口），
+ *     不带也不拒——否则升级瞬间，还没刷新的旧页面会把自己的请求挡在门外。
+ *
+ * 从旧式 webServer 路由里调 `connection.admit` 需要宿主的凭据链路，贸然接入有把桌面端
+ * 自己的请求一并拒掉的风险，因此这里只做不依赖凭据装配的确定性校验。
+ * @returns 拒绝原因，放行时为 undefined
+ */
+function requestRefusal(request) {
+  if (!sameOrigin(request)) return 'origin'
+  const type = String(request.headers['content-type'] ?? '').toLowerCase()
+  if (!type.startsWith('application/json')) return 'content-type'
+  const marker = request.headers[CLIENT_HEADER]
+  if (marker !== undefined && marker !== '' && marker !== '1') return 'marker'
+  return undefined
+}
+
 function readJsonBody(request) {
   return new Promise((resolveBody, rejectBody) => {
     const chunks = []
@@ -1414,8 +1440,9 @@ export function apply(ctx) {
             response.end()
             return
           }
-          if (!sameOrigin(request)) {
-            sendJson(response, 403, { ok: false, code: 'origin' })
+          const refusal = requestRefusal(request)
+          if (refusal !== undefined) {
+            sendJson(response, 403, { ok: false, code: refusal })
             return
           }
           let body

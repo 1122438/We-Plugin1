@@ -326,7 +326,8 @@ window.__ModuleLoader__.load({
     function api(handle, body) {
       return fetch(`/session-vault/${handle}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        // 自定义头会强制 preflight：跨站网页拿不到这个头，也就调不动这些路由。
+        headers: { 'content-type': 'application/json', 'x-session-vault': '1' },
         body: JSON.stringify(body ?? {}),
         cache: 'no-store',
       })
