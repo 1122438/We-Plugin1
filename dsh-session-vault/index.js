@@ -138,6 +138,11 @@ const CONFIG_DEFAULTS = Object.freeze({
   pinnedPaths: [],
   /** 上锁时它后面那个工作区的 id：解锁后据此回到原位。 */
   lockAnchor: null,
+  /**
+   * 有会话被宿主占用、这次锁不动时置 true。
+   * 下次启动时（还没有任何 agent 驻留）由 boot 继续把它锁完。
+   */
+  pendingLock: false,
   autoLockMinutes: 15,
   lockOnBoot: false,
   failed: 0,
@@ -692,6 +697,7 @@ async function lockVault(ctx, options = {}) {
   const workspace = await workspaceAt(ctx, canonicalTarget)
   const alreadyStored = new Set((await scanStore(paths)).map((entry) => entry.sessionId))
   const skipped = []
+  const held = []
   const moved = []
   await mkdir(paths.store, { recursive: true })
 
@@ -718,7 +724,10 @@ async function lockVault(ctx, options = {}) {
         released = await releaseResident(ctx, sessionId)
       }
       if (!released) {
-        skipped.push({ sessionId, title, reason: 'running' })
+        // DSH 0.3 起，会话只能由 AgentHandle 的 teardown 从 store 摘掉，插件拿不到那个句柄；
+        // 因此「本次进程里打开过的会话」在重启前无法卸载。记下来，boot 时补锁。
+        if (isRunningAgent(ctx, sessionId)) skipped.push({ sessionId, title, reason: 'running' })
+        else held.push({ sessionId, title, reason: 'held' })
         continue
       }
     }
@@ -753,8 +762,12 @@ async function lockVault(ctx, options = {}) {
     }
   }
 
+  if (held.length > 0) {
+    await patchConfig(paths, { pendingLock: true }).catch(() => {})
+  }
+
   // 只有「一条都没落下」时才抹掉文件夹行：半锁的文件夹比一条 Ungrouped 更不显眼。
-  const complete = skipped.length === 0 && missing.length === 0
+  const complete = skipped.length === 0 && held.length === 0 && missing.length === 0
   let unregistered = false
   let lockAnchor = null
   if (scope === 'folder' && moved.length > 0 && complete && workspace !== undefined) {
@@ -778,6 +791,7 @@ async function lockVault(ctx, options = {}) {
     moved: moved.length,
     movedIds: moved,
     skipped,
+    held,
     missing,
     partial: scope === 'folder' && !complete,
     unregistered,
@@ -940,8 +954,8 @@ async function unlockVault(ctx, pin) {
   catch (error) {
     debugLog('workspace placement failed:', error?.message ?? error)
   }
-  if (config.lockAnchor !== null) {
-    await patchConfig(paths, { lockAnchor: null }).catch(() => {})
+  if (config.lockAnchor !== null || config.pendingLock === true) {
+    await patchConfig(paths, { lockAnchor: null, pendingLock: false }).catch(() => {})
   }
 
   return {
@@ -1015,6 +1029,7 @@ async function vaultState(ctx) {
     selected: Array.isArray(config.selected) ? config.selected : [],
     includeSubfolders: config.includeSubfolders === true,
     confirmLock: config.confirmLock === true,
+    pendingLock: config.pendingLock === true,
     pinnedPaths: Array.isArray(config.pinnedPaths) ? config.pinnedPaths : [],
     workspaces: workspaceList(ctx).map((workspace) => ({
       id: workspace.id,
@@ -1109,6 +1124,20 @@ async function reconcile(ctx) {
       continue
     }
     await writeJsonAtomic(metaPath, { ...entry.meta, status: 'moved' }).catch(() => {})
+  }
+
+  // 上次因为宿主占用没锁完的，在这里补上：此刻还没有任何 agent 驻留。
+  if (config.pendingLock === true) {
+    try {
+      const result = await lockVault(ctx)
+      await patchConfig(paths, { pendingLock: false })
+      console.warn('[session-vault] completed a pending lock at startup:', JSON.stringify({
+        moved: result.moved, skipped: result.skipped?.length ?? 0, held: result.held?.length ?? 0,
+      }))
+    }
+    catch (error) {
+      console.warn('[session-vault] pending lock retry failed:', error?.message ?? error)
+    }
   }
 
   try {

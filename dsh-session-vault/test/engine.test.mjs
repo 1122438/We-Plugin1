@@ -47,6 +47,8 @@ function makeHost({ home, sessionsRoot, sessions, workspaces }) {
     workspaces: workspaces.map((workspace) => ({ ...workspace, sessionIds: [...workspace.sessionIds] })),
     /** id -> agent status（'idle' | 'running'）；在册即在内存里。 */
     running: new Map(),
+    /** 宿主仍持有、插件摘不掉的会话（0.3.0 的行为）。 */
+    stuck: new Set(),
     archived: new Set(),
   }
 
@@ -169,10 +171,11 @@ function makeHost({ home, sessionsRoot, sessions, workspaces }) {
         }
       }
       if (name === 'sessions') {
+        // 0.3.0：只有 enter/announce/flush/get/list——没有 detachEntered。
+        // `state.stuck` 里的会话模拟「宿主还持有，插件摘不掉」。
         return {
-          get: () => undefined,
+          get: (id) => (state.stuck?.has(id) ? { id } : undefined),
           store: { get: () => undefined },
-          detachEntered: () => {},
           flush: async () => {},
         }
       }
@@ -555,6 +558,35 @@ async function main() {
   check('表单类型被拒', plainCurl.status === 403 && plainCurl.code === 'content-type', String(plainCurl.status))
   const normal = await call(routes, 'state')
   check('正常请求放行', normal.status === 200 && normal.ok === true, String(normal.status))
+
+  console.log('\n[23d] 宿主持有会话（0.3.0）：锁不动就排队，下次启动补锁')
+  const box4 = await sandbox()
+  await mkdir(join(box4.home, 'session-vault'), { recursive: true })
+  await writeFile(join(box4.home, 'session-vault', 'config.json'), JSON.stringify({
+    schema: 1, path: box4.project, title: '保险箱', scope: 'folder',
+  }))
+  const host4 = makeHost(box4)
+  await sleep(60)
+  // s1 还在原位、且被宿主持有；其余正常。
+  host4.state.stuck.add('s1')
+  const partial4 = await call(host4.routes, 'lock')
+  check('被占用的记进 held', (partial4.held ?? []).some((item) => item.sessionId === 's1'), JSON.stringify(partial4.held))
+  check('没有当作普通跳过', !(partial4.skipped ?? []).some((item) => item.sessionId === 's1'), JSON.stringify(partial4.skipped))
+  check('partial=true', partial4.partial === true)
+  check('文件夹行保留', host4.calls.deleted.length === 0, JSON.stringify(host4.calls.deleted))
+  check('排了 pendingLock', partial4.state?.pendingLock === true)
+  check('s1 仍在原位', await exists(join(box4.sessionsRoot, box4.key, 's1')))
+  check('其余已进 store', await exists(join(storeOf(box4.home), box4.key, 's2')))
+
+  // 模拟重启：新宿主、没有驻留会话（stuck 清空），boot 应补锁并删掉文件夹行。
+  const restarted = makeHost(box4)
+  await sleep(200)
+  check('重启后 s1 也进了 store', await exists(join(storeOf(box4.home), box4.key, 's1')))
+  check('重启后文件夹行被删', restarted.calls.deleted.includes('ws-main'), JSON.stringify(restarted.calls.deleted))
+  const afterBoot = await call(restarted.routes, 'state')
+  check('pendingLock 已清', afterBoot.pendingLock === false, String(afterBoot.pendingLock))
+
+  await rm(box4.root, { recursive: true, force: true })
 
   console.log('\n[24] 启动自检：会话粒度的锁定不删文件夹行')
   const box2 = await sandbox()

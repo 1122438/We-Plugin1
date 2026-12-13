@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.3（2026-12-13）
+
+适配 DSH 0.3.0-rc.1。
+
+0.3.0 的 `ctx.sessions` 只剩 `enter / announce / flush / get / list`：会话只能由 AgentHandle 的
+teardown 从 store 摘掉，而那个句柄由创建者持有，插件拿不到。于是“本次进程里打开过的会话”
+在重启前既搬不动（文件被占用）、也卸不掉——旧实现会静默跳过，表现为“点了上锁没反应”。
+
+- **待补锁队列**：这类会话记为 `held`，并写 `pendingLock: true`；下次启动时（还没有任何 agent
+  驻留）由 boot 自动续做，成功后清标记。用户看到的是“这次没锁上，重启后自动锁上”，而不是无声失败。
+- `lock` 结果新增 `held[]`；`state` 新增 `pendingLock`。
+- 解锁成功会一并清掉 `pendingLock`。
+- 自测 31 → 34 组：新增“宿主持有 → 排队 → 重启补锁 → 文件夹行删除”全链路。
+
+其余接口在 0.3.0 上核对无变化：`workspaces.create/delete/insertBefore/resolveByPath/
+archiveSession/unarchiveSession/attachSession`、`sessionPersistence.list()` 的 jsonl location、
+`agents.detachEntered`（TS private，运行时仍在）、`webServer.register({ kind, path, handler, auth })`。
+0.3.0 的路由鉴权默认 `required`，所以本插件的 HTTP 入口现在由宿主把关；插件自己的
+“同源 + JSON”校验作为第二道。
+
 ## 1.0.2（2026-12-13）
 
 市场维护者复核代码时指出：插件的 HTTP 路由挂在 `webServer` 上、不经过 Connection 准入层，
