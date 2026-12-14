@@ -335,6 +335,20 @@ function isResident(ctx, sessionId) {
 }
 
 /** 还在跑（不是 idle）的 agent。 */
+/**
+ * 这条会话能不能从内存里摘干净。
+ *
+ * DSH 0.3.0 起 `ctx.sessions` 不再暴露 `detachEntered`：会话只能由 AgentHandle 的
+ * teardown 移除，而那个句柄在创建者手里。这时候**什么都别做**——先 stop + dispose
+ * 再发现搬不走，等于白白打断一轮回复、还把 agent 摘成半截状态。
+ */
+function canRelease(ctx, sessionId) {
+  if (sessionOf(ctx, sessionId) === undefined) return true
+  const sessions = service(ctx, 'sessions')
+  return sessions !== undefined && sessions.store !== undefined
+    && typeof sessions.detachEntered === 'function'
+}
+
 function isRunningAgent(ctx, sessionId) {
   const agent = agentOf(ctx, sessionId)
   if (agent === undefined) return false
@@ -690,7 +704,7 @@ async function lockVault(ctx, options = {}) {
   const missing = scope === 'sessions' ? [...selected].filter((id) => !known.has(id)) : []
   const found = scope === 'sessions' ? all.filter((snapshot) => selected.has(snapshot.header.id)) : all
   if (found.length === 0) {
-    return { ok: true, scope, moved: 0, skipped: [], missing, entries: await scanStore(paths), unchanged: true }
+    return { ok: true, scope, moved: 0, skipped: [], held: [], missing, entries: await scanStore(paths), unchanged: true }
   }
 
   const archived = archivedSet(ctx)
@@ -718,16 +732,23 @@ async function lockVault(ctx, options = {}) {
     if (isResident(ctx, sessionId)) {
       // 停不下来、卸不掉，就不能搬：文件句柄还在它手里，硬搬要么 EBUSY，
       // 要么写盘落进保险箱；而只要它还在内存里，列表就照样认得它。
+      const running = isRunningAgent(ctx, sessionId)
+      const releasable = canRelease(ctx, sessionId)
       let released = false
-      if (auto !== true && config.stopRunning === true) {
-        if (isRunningAgent(ctx, sessionId)) await stopResident(ctx, sessionId)
-        released = await releaseResident(ctx, sessionId)
+      if (releasable) {
+        if (!running) {
+          released = await releaseResident(ctx, sessionId)
+        }
+        else if (auto !== true && config.stopRunning === true) {
+          await stopResident(ctx, sessionId)
+          released = await releaseResident(ctx, sessionId)
+        }
       }
       if (!released) {
-        // DSH 0.3 起，会话只能由 AgentHandle 的 teardown 从 store 摘掉，插件拿不到那个句柄；
-        // 因此「本次进程里打开过的会话」在重启前无法卸载。记下来，boot 时补锁。
-        if (isRunningAgent(ctx, sessionId)) skipped.push({ sessionId, title, reason: 'running' })
-        else held.push({ sessionId, title, reason: 'held' })
+        // 摘不掉的（0.3.0 里打开过的会话）不打断它。
+        // 手动锁：排队等下次启动补锁；自动锁：温和一点，只跳过、不排。
+        const bucket = auto === true ? skipped : held
+        bucket.push({ sessionId, title, reason: isRunningAgent(ctx, sessionId) ? 'running' : 'held' })
         continue
       }
     }
@@ -910,8 +931,11 @@ async function unlockVault(ctx, pin) {
 
   const entries = await scanStore(paths)
   if (entries.length === 0) {
-    // 没有东西要搬，也要把上次的锚点清掉，否则下一次解锁会被它带偏。
-    if (config.lockAnchor !== null) await patchConfig(paths, { lockAnchor: null }).catch(() => {})
+    // 没有东西要搬，也要把上次的锚点清掉，否则下一次解锁会被它带偏；
+    // pendingLock 同理——用户点了「解锁」，队列里的那一次补锁就该作废。
+    if (config.lockAnchor !== null || config.pendingLock === true) {
+      await patchConfig(paths, { lockAnchor: null, pendingLock: false }).catch(() => {})
+    }
     return { ok: true, restored: 0, conflicts: [], escaped: [] }
   }
 
@@ -1130,10 +1154,14 @@ async function reconcile(ctx) {
   if (config.pendingLock === true) {
     try {
       const result = await lockVault(ctx)
-      await patchConfig(paths, { pendingLock: false })
-      console.warn('[session-vault] completed a pending lock at startup:', JSON.stringify({
+      const stillHeld = (result.held?.length ?? 0) > 0
+      // 这次还是没锁完就继续排着，等下一次启动；否则清掉，别让队列永远挂着。
+      if (!stillHeld) await patchConfig(paths, { pendingLock: false })
+      console.warn('[session-vault] pending lock retry at startup:', JSON.stringify({
         moved: result.moved, skipped: result.skipped?.length ?? 0, held: result.held?.length ?? 0,
       }))
+      // 补锁可能改了 store 的内容，后面判断「文件夹行该不该在」要用最新的。
+      entries = await scanStore(paths)
     }
     catch (error) {
       console.warn('[session-vault] pending lock retry failed:', error?.message ?? error)
@@ -1155,8 +1183,10 @@ async function reconcile(ctx) {
     if (folderLocked && target !== undefined) {
       try {
         const canonical = await realpath(target)
+        // 只有该目录下确实没有会话留在外面时才删行——半锁时删行会把漏网的推去 Ungrouped。
+        const leftover = await snapshotsUnder(ctx, canonical, config.includeSubfolders === true)
         const workspace = await workspaceAt(ctx, canonical)
-        if (workspace !== undefined) {
+        if (workspace !== undefined && leftover.length === 0) {
           await service(ctx, 'workspaceRegistry').delete(workspace.id)
           console.warn('[session-vault] removed a leftover workspace registration for a locked directory')
         }
@@ -1168,7 +1198,8 @@ async function reconcile(ctx) {
     return
   }
 
-  if (config.lockOnBoot === true && config.pinHash !== '' && config.path !== '') {
+  if (config.lockOnBoot === true && config.path !== ''
+    && (config.pinRequired !== true || config.pinHash !== '')) {
     try {
       const result = await serialized(() => lockVault(ctx))
       debugLog('boot lock result:', result)
@@ -1463,6 +1494,8 @@ export function apply(ctx) {
       const guard = (handle) => host.webServer.register({
         kind: 'exact',
         path: `${ROUTE}/${handle}`,
+        // 0.3.0 起 WebRoute.auth 默认就是 required；写明是为了不随默认值漂移。
+        auth: 'required',
         handler: async (request, response) => {
           if (request.method !== 'POST') {
             response.writeHead(405, { allow: 'POST' })

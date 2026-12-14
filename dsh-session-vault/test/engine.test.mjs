@@ -405,10 +405,12 @@ async function main() {
   calls.deleted.length = 0
   const half = await call(routes, 'lock')
   check('partial=true', half.partial === true, JSON.stringify(half).slice(0, 200))
-  check('跳过了 s1', half.skipped.some((item) => item.sessionId === 's1'), JSON.stringify(half.skipped))
+  check('s1 进了 held 队列', (half.held ?? []).some((item) => item.sessionId === 's1'), JSON.stringify(half.held))
+  check('没被当成搬失败', !(half.skipped ?? []).some((item) => item.sessionId === 's1'), JSON.stringify(half.skipped))
   check('注册行保留', calls.deleted.length === 0, JSON.stringify(calls.deleted))
   check('s1 还在原位', await exists(join(sessionsRoot, key, 's1')))
   check('s2 已进 store', await exists(join(storeOf(home), key, 's2')))
+  check('排了 pendingLock', half.state?.pendingLock === true)
   state.running.clear()
   await call(routes, 'unlock', {})
 
@@ -558,6 +560,23 @@ async function main() {
   check('表单类型被拒', plainCurl.status === 403 && plainCurl.code === 'content-type', String(plainCurl.status))
   const normal = await call(routes, 'state')
   check('正常请求放行', normal.status === 200 && normal.ok === true, String(normal.status))
+
+  console.log('\n[23e] 运行中且摘不掉：不许先停再发现搬不走')
+  const box5 = await sandbox()
+  await mkdir(join(box5.home, 'session-vault'), { recursive: true })
+  await writeFile(join(box5.home, 'session-vault', 'config.json'), JSON.stringify({
+    schema: 1, path: box5.project, title: '保险箱', scope: 'folder', stopRunning: true,
+  }))
+  const host5 = makeHost(box5)
+  await sleep(60)
+  host5.state.stuck.add('s1')
+  host5.state.running.set('s1', 'running')
+  const beforeArchived = host5.calls.archived.length
+  const guarded = await call(host5.routes, 'lock')
+  check('没有调用 stopActivity', host5.calls.archived.length === beforeArchived, JSON.stringify(host5.calls.archived))
+  check('进了 held 队列', (guarded.held ?? []).some((item) => item.sessionId === 's1'), JSON.stringify(guarded.held))
+  check('s1 仍在原位', await exists(join(box5.sessionsRoot, box5.key, 's1')))
+  await rm(box5.root, { recursive: true, force: true })
 
   console.log('\n[23d] 宿主持有会话（0.3.0）：锁不动就排队，下次启动补锁')
   const box4 = await sandbox()

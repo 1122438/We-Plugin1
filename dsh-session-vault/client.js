@@ -121,6 +121,8 @@ window.__ModuleLoader__.load({
         'error.origin': '请求来源不对。',
         'error.too-large': '请求太大了。',
         'panel.partial': '有 {n} 条没锁上（还在跑或搬不动），文件夹行先保留。',
+        'panel.held': '有 {n} 条被 DSH 占着（本次打开过），已排队：下次启动时自动锁上。',
+        'settings.pendingLock': '已排队：下次启动时自动完成这次上锁。',
         'panel.attempts': '还剩 {n} 次。',
       },
       en: {
@@ -226,6 +228,8 @@ window.__ModuleLoader__.load({
         'error.origin': 'Unexpected request origin.',
         'error.too-large': 'The request is too large.',
         'panel.partial': '{n} conversation(s) stayed (running or unmovable); the folder row is kept.',
+        'panel.held': '{n} conversation(s) are still held by DSH (opened this run) and are queued to lock on next start.',
+        'settings.pendingLock': 'Queued: this lock completes on the next start.',
         'panel.attempts': '{n} attempt(s) left.',
       },
     }
@@ -371,9 +375,11 @@ window.__ModuleLoader__.load({
       if (result !== null && result.ok === true) {
         await refresh()
         refreshSessions()
-        const stayed = result.skipped?.length ?? 0
-        if (result.partial === true || stayed > 0) {
-          publish({ panel: 'notice', notice: 'partial', skipped: stayed })
+        const held = result.held?.length ?? 0
+        const skipped = result.skipped?.length ?? 0
+        if (held > 0) publish({ panel: 'notice', notice: 'held', skipped: held })
+        else if (result.partial === true || skipped > 0) {
+          publish({ panel: 'notice', notice: 'partial', skipped })
         }
         return result
       }
@@ -863,6 +869,8 @@ window.__ModuleLoader__.load({
           ? (snap.error ?? tr('error.failed'))
           : notice === 'partial'
             ? tr('panel.partial', { n: snap.skipped ?? 0 })
+            : notice === 'held'
+              ? tr('panel.held', { n: snap.skipped ?? 0 })
             : tr('panel.unconfigured')
       return h('div', {
         className: 'sv-scrim',
@@ -1359,6 +1367,9 @@ window.__ModuleLoader__.load({
               }, locked
                 ? `${tr('settings.locked')} · ${tr('settings.count', { n: count })}`
                 : tr('settings.unlocked')),
+              state?.pendingLock === true && !locked
+                ? h('p', { key: 'pending', className: 'sv-hint' }, tr('settings.pendingLock'))
+                : null,
             ]),
             h('div', { key: 'r', className: 'sv-row' }, [
               locked
@@ -1377,6 +1388,9 @@ window.__ModuleLoader__.load({
                       const result = await doLock()
                       if (result === null) return
                       if (result.ok !== true) setNote({ text: errorText(result.code), ok: false })
+                      else if ((result.held?.length ?? 0) > 0) {
+                        setNote({ text: tr('panel.held', { n: result.held.length }), ok: false })
+                      }
                       else if ((result.skipped?.length ?? 0) > 0) {
                         setNote({ text: tr('panel.partial', { n: result.skipped.length }), ok: false })
                       }
