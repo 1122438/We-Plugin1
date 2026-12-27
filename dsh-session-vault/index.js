@@ -575,6 +575,31 @@ function pinnedSet(config) {
 }
 
 /**
+ * 工作区的主目录。
+ *
+ * DSH 0.4.0 起 `Workspace.path` 没有了：一个工作区拥有一个 environment，
+ * 目录挂在 `defaultEnvironmentId` → `registry.environments.mainDirectory(id)`。
+ * 0.3.x 及更早仍然直接读 `.path`。
+ */
+function workspacePath(ctx, workspace) {
+  if (workspace === undefined || workspace === null) return undefined
+  if (typeof workspace.path === 'string' && workspace.path !== '') return workspace.path
+  const environmentId = workspace.defaultEnvironmentId
+  if (environmentId === undefined || environmentId === null) return undefined
+  try {
+    const environments = service(ctx, 'workspaceRegistry')?.environments
+    if (environments !== undefined && typeof environments.mainDirectory === 'function') {
+      const dir = environments.mainDirectory(environmentId)
+      if (typeof dir === 'string' && dir !== '') return dir
+    }
+  }
+  catch (error) {
+    debugLog('environment mainDirectory failed:', error?.message ?? error)
+  }
+  return undefined
+}
+
+/**
  * 把注册表顺序整理成「置顶块 + 原顺序」。
  * 用 insertBefore 从后往前摆，已经正确时一次写都不做。
  */
@@ -585,8 +610,8 @@ async function enforcePinnedOrder(ctx) {
   const pinned = pinnedSet(config)
   const list = workspaceList(ctx)
   const desired = [
-    ...list.filter((workspace) => pinned.has(workspaceKey(workspace.path))),
-    ...list.filter((workspace) => !pinned.has(workspaceKey(workspace.path))),
+    ...list.filter((workspace) => pinned.has(workspaceKey(workspacePath(ctx, workspace)))),
+    ...list.filter((workspace) => !pinned.has(workspaceKey(workspacePath(ctx, workspace)))),
   ].map((workspace) => workspace.id)
   const current = list.map((workspace) => workspace.id)
   if (desired.length === current.length && desired.every((id, index) => id === current[index])) {
@@ -611,7 +636,7 @@ async function placeWorkspace(ctx, workspace, config) {
   const list = workspaceList(ctx)
   const ids = list.map((entry) => entry.id)
   if (!ids.includes(workspace.id)) return
-  if (pinned.has(workspaceKey(workspace.path))) {
+  if (pinned.has(workspaceKey(workspacePath(ctx, workspace)))) {
     if (ids[0] !== workspace.id) await registry.insertBefore(workspace.id, ids[0])
     return
   }
@@ -624,7 +649,7 @@ async function placeWorkspace(ctx, workspace, config) {
     return
   }
   const firstUnpinned = list.find((entry) => entry.id !== workspace.id
-    && !pinned.has(workspaceKey(entry.path)))
+    && !pinned.has(workspaceKey(workspacePath(ctx, entry))))
   if (firstUnpinned !== undefined) await registry.insertBefore(workspace.id, firstUnpinned.id)
   else await registry.insertBefore(workspace.id)
 }
@@ -640,7 +665,7 @@ async function workspaceAt(ctx, canonicalPath) {
     else if (typeof registry.list === 'function') {
       const list = registry.list()
       return Array.isArray(list)
-        ? list.find((workspace) => samePath(workspace?.path, canonicalPath))
+        ? list.find((workspace) => samePath(workspacePath(ctx, workspace), canonicalPath))
         : undefined
     }
   }
@@ -874,6 +899,12 @@ async function rejoinRestored(ctx, workspace, sessionId, wasArchived) {
   }
   if (workspace !== undefined && typeof workspace.attachSession === 'function') {
     try {
+      // 0.4.0：工作区的 sessionIds 只投影「header 已索引」的 id，记录里残留但未索引的 id
+      // 会在下一次 mutate 时被剪掉；此时 attachSession 对「记录里已有」的 id 是空操作。
+      // 先 detach 一次，逼 attach 走 readSessionHeader 重新索引（0.3.x 同样成立）。
+      if (typeof workspace.detachSession === 'function') {
+        await workspace.detachSession(sessionId)
+      }
       await workspace.attachSession(sessionId)
     }
     catch (error) {
@@ -1055,12 +1086,15 @@ async function vaultState(ctx) {
     confirmLock: config.confirmLock === true,
     pendingLock: config.pendingLock === true,
     pinnedPaths: Array.isArray(config.pinnedPaths) ? config.pinnedPaths : [],
-    workspaces: workspaceList(ctx).map((workspace) => ({
-      id: workspace.id,
-      path: workspace.path,
-      title: workspace.title,
-      pinned: pinned.has(workspaceKey(workspace.path)),
-    })),
+    workspaces: workspaceList(ctx).map((workspace) => {
+      const dir = workspacePath(ctx, workspace)
+      return {
+        id: workspace.id,
+        path: dir ?? '',
+        title: workspace.title,
+        pinned: dir !== undefined && pinned.has(workspaceKey(dir)),
+      }
+    }),
     autoLockMinutes: config.autoLockMinutes,
     lockOnBoot: config.lockOnBoot === true,
     locked: entries.length > 0,

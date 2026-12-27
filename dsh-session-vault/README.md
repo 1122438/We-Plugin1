@@ -8,7 +8,7 @@
 
 所以这个插件干的事很直接：把**一个工作文件夹**，或者**几条选中的对话**，搬到侧栏之外。上锁，它们从列表、搜索、计数、Ungrouped 里同时消失；解锁，原样回来，接着聊。密码可以不要——默认一点即隐。
 
-`v1.0.0` · DSH 0.2.x · MIT · 零运行时依赖
+`v1.0.5` · DSH 0.2–0.4 · MIT · 零运行时依赖
 
 ## 它是怎么做到的
 
@@ -62,7 +62,7 @@
 
 ## 兼容性
 
-在 DSH 0.2.2-rc.5（Windows）实测。依赖的是三条最底层的约定——会话是目录、`session.list` 读目录、`create/delete` 管归属——比任何槽位名或 CSS 类名都稳；真到了官方提供 `hidden` 字段那天，这个插件应该体面退场，把数据搬回原位。
+在 DSH 0.2.2-rc.5 → 0.4.0-rc.1（Windows）逐一实测。依赖的是三条最底层的约定——会话是目录、`session.list` 读目录、`create/delete` 管归属——比任何槽位名或 CSS 类名都稳；0.4.0 把 `Workspace.path` 换成了 environment（目录要经 `registry.environments.mainDirectory(defaultEnvironmentId)` 取），这里已适配。真到了官方提供 `hidden` 字段那天，这个插件应该体面退场，把数据搬回原位。
 
 ## 用起来
 

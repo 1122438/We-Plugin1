@@ -39,9 +39,9 @@ const sleep = (ms) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms)
  * @param options.sessions - `{ id, cwd, key, title }[]`，key 是它在会话树里的 projectKey 目录名
  * @param options.workspaces - `{ id, path, title, sessionIds }[]`
  */
-function makeHost({ home, sessionsRoot, sessions, workspaces }) {
+function makeHost({ home, sessionsRoot, sessions, workspaces, v040 = false }) {
   const routes = new Map()
-  const calls = { deleted: [], attached: [], archived: [], unarchived: [], created: 0, ordered: 0, retitled: [] }
+  const calls = { deleted: [], attached: [], detached: [], archived: [], unarchived: [], created: 0, ordered: 0, retitled: [] }
   const state = {
     sessions,
     workspaces: workspaces.map((workspace) => ({ ...workspace, sessionIds: [...workspace.sessionIds] })),
@@ -53,16 +53,21 @@ function makeHost({ home, sessionsRoot, sessions, workspaces }) {
   }
 
   function entityOf(record) {
-    return {
+    const entity = {
       id: record.id,
-      path: record.path,
       title: record.title,
+      defaultEnvironmentId: `env-${record.id}`,
       get sessionIds() {
         return record.sessionIds
       },
       async attachSession(id) {
         calls.attached.push(id)
         if (!record.sessionIds.includes(id)) record.sessionIds.unshift(id)
+      },
+      async detachSession(id) {
+        calls.detached.push(id)
+        const at = record.sessionIds.indexOf(id)
+        if (at >= 0) record.sessionIds.splice(at, 1)
       },
       async setTitle(title) {
         calls.retitled.push({ id: record.id, title })
@@ -72,9 +77,19 @@ function makeHost({ home, sessionsRoot, sessions, workspaces }) {
         return 'ok'
       },
     }
+    // 0.4.0 的 Workspace 没有 path：目录挂在它自己的 environment 上。
+    if (!v040) entity.path = record.path
+    return entity
   }
 
   const registry = {
+    environments: {
+      mainDirectory: (environmentId) => {
+        const record = state.workspaces.find((candidate) => `env-${candidate.id}` === environmentId)
+        if (record === undefined) throw new Error(`unknown environment '${environmentId}'`)
+        return record.path
+      },
+    },
     get archivedSessionIds() {
       return [...state.archived]
     },
@@ -632,6 +647,29 @@ async function main() {
   const state2 = await call(host2.routes, 'state')
   check('state.locked=true', state2.locked === true)
   await rm(box2.root, { recursive: true, force: true })
+
+  console.log('\n[25] 0.4.0：Workspace 没有 .path，目录走 environments.mainDirectory')
+  const box6 = await sandbox()
+  await mkdir(join(box6.home, 'session-vault'), { recursive: true })
+  await writeFile(join(box6.home, 'session-vault', 'config.json'), JSON.stringify({
+    schema: 1, path: box6.project, title: '莱万汀', scope: 'sessions',
+    selected: ['s2'], pinnedPaths: [box6.project],
+  }))
+  const host6 = makeHost({ ...box6, v040: true })
+  await sleep(80)
+  const st6 = await call(host6.routes, 'state')
+  check('state 里目录解析出来了', (st6.workspaces ?? []).some((w) => w.path === box6.project), JSON.stringify(st6.workspaces))
+  check('置顶也认了', (st6.workspaces ?? []).some((w) => w.path === box6.project && w.pinned === true))
+  check('置顶排到了第一', host6.state.workspaces[0].id !== undefined
+    && host6.state.workspaces[0].path === box6.project, JSON.stringify(host6.state.workspaces.map((w) => w.path)))
+  const locked6 = await call(host6.routes, 'lock', { titles: { s2: '想藏的A' } })
+  check('会话粒度上锁 ok', locked6.ok === true && locked6.moved === 1, JSON.stringify(locked6).slice(0, 140))
+  const unlocked6 = await call(host6.routes, 'unlock', {})
+  check('解锁 ok', unlocked6.ok === true, JSON.stringify(unlocked6).slice(0, 140))
+  check('detach + attach 都发生了', host6.calls.detached.includes('s2') && host6.calls.attached.includes('s2'),
+    JSON.stringify({ detached: host6.calls.detached, attached: host6.calls.attached }))
+  check('s2 回到成员列表', host6.state.workspaces.some((w) => w.sessionIds.includes('s2')))
+  await rm(box6.root, { recursive: true, force: true })
 
   await rm(box.root, { recursive: true, force: true })
   console.log(failures === 0 ? '\n全部通过\n' : `\n${failures} 项失败\n`)

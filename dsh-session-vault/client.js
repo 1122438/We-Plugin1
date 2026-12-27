@@ -432,7 +432,7 @@ window.__ModuleLoader__.load({
       const scoped = snap.state?.scope === 'sessions' ? rows.filter((row) => selected.has(row.id)) : rows
       // 标题只是给「已隐藏」列表看的；表太大反而撑爆请求体，宁可少带。
       for (const row of scoped.slice(0, 400)) {
-        map[row.id] = String(row.title ?? '').slice(0, 200)
+        map[row.id] = String(row.title ?? row.displayTitle ?? '').slice(0, 200)
       }
       return map
     }
@@ -937,7 +937,7 @@ window.__ModuleLoader__.load({
       for (const id of list.ids) {
         const summary = list.byId === undefined ? undefined : list.byId[id]
         if (summary === undefined || summary === null) continue
-        if (summary.blank === true || summary.origin === 'subagent') continue
+        if (summary.blank === true || summary.origin === 'subagent' || summary.origin === 'side') continue
         if (typeof summary.cwd !== 'string' || summary.cwd === '') continue
         const cwd = trim(summary.cwd).toLowerCase()
         const match = cwd === base || (deep && (cwd.startsWith(`${base}\\`) || cwd.startsWith(`${base}/`)))
@@ -956,7 +956,7 @@ window.__ModuleLoader__.load({
       const needle = query.trim().toLowerCase()
       const visible = needle === ''
         ? rows
-        : rows.filter((row) => String(row.title ?? '').toLowerCase().includes(needle))
+        : rows.filter((row) => String(row.title ?? row.displayTitle ?? '').toLowerCase().includes(needle))
       const locked = snap.state?.locked === true
 
       const toggle = (id) => {
@@ -1005,7 +1005,9 @@ window.__ModuleLoader__.load({
             }),
             h('span', { key: 't', className: 'sv-pick-text' }, [
               h('span', { key: 'a', className: 'sv-pick-title' },
-                String(row.title ?? '').trim() === '' ? tr('picker.untitled') : row.title),
+                String(row.title ?? row.displayTitle ?? '').trim() === ''
+                  ? tr('picker.untitled')
+                  : (row.title ?? row.displayTitle)),
               h('span', { key: 'b', className: 'sv-pick-meta' },
                 [shortTime(row.updatedAt), row.running === true ? tr('picker.running') : '']
                   .filter((part) => part !== '').join(' · ')),

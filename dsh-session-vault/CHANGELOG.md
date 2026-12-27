@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.5（2026-12-27）
+
+适配 DSH 0.4.0-rc.1。这一版有两个真会坏的地方，都是平台把契约改了：
+
+- **`Workspace.path` 没了**：0.4.0 让工作区拥有一个 environment，目录要经
+  `registry.environments.mainDirectory(workspace.defaultEnvironmentId)` 取。
+  插件里读 `workspace.path` 的地方（置顶排序、解锁放回原位、`state.workspaces`、按路径兜底查找）
+  在 0.4.0 上全部拿到 `undefined` —— 置顶静默失效、设置页的文件夹列表没有路径、点置顶会写进空路径。
+  新增 `workspacePath(ctx, workspace)`：有 `.path` 用 `.path`（0.3.x 及更早），没有就走 environment。
+- **复原归队可能落进 Ungrouped**：0.4.0 的 `attachSession` 对「记录里已有、但 header 索引里没有」的 id
+  是空操作，随后每一次 mutate 又会把未索引的 id 剪掉。会话从 store 搬回后、索引还没重建时正是这个状态。
+  现在先 `detachSession` 再 `attachSession`，逼它走 `readSessionHeader` 重新索引。
+- 0.4.0 新增 `origin: 'side'` 会话（外壳自己隐藏）：挑选器/标题映射同步过滤，标题缺失时回退 `displayTitle`。
+- 自测 33 → 34 组：新增一整个 0.4.0 夹具（`Workspace` 没有 `.path`、目录走 `environments.mainDirectory`），
+  跑通「置顶 → 上锁 → 解锁 → detach+attach → 成员回来」。
+
+逐项核对过、没有变化的面：`sessionQuery.listSessions()` 仍是「落盘 ∪ 内存」；`sessionPersistence.list()`
+仍带 `location: { kind: 'jsonl', path }`；`SESSION_FORMAT_VERSION` 仍是 4；工作区
+`create/delete/insertBefore/resolveByPath/archiveSession(stopActivity)/unarchiveSession/attachSession/detachSession`
+都在；`WebRoute.auth` 仍默认 `required`；三个客户端槽位与 `ctx.sessions`（`list` / `refresh()`）仍在。
+
 ## 1.0.4（2026-12-14）
 
 对 0.3.0-rc.1 的第二次审计（第一轮只修了「锁不动要排队」，这一轮修排队本身的坑）。
